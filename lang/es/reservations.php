@@ -86,7 +86,6 @@ return [
 
     'errors' => [
         'overlap' => 'El depto :number ya está ocupado en esas fechas por la reserva de :guest (:from al :to).',
-        'overlap_generic' => 'Otra reserva ocupa ese depto en esas fechas. Elegí otro.',
         'apartment_inactive' => 'El depto :number está inactivo: no se puede reservar.',
         'employee_inactive' => 'El responsable tiene que ser un empleado activo.',
         'guest_required' => 'Elegí un cliente o cargá uno nuevo.',

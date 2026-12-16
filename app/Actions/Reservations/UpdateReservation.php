@@ -34,7 +34,7 @@ class UpdateReservation
 
         $data = $this->validateReservation($input, $reservation);
 
-        return $this->guardingOverlap(fn () => DB::transaction(function () use ($reservation, $data, $by) {
+        return DB::transaction(function () use ($reservation, $data, $by) {
             $stay = StayRange::make($data['check_in_date'], $data['check_out_date'], $data['early_check_in'], $data['late_check_out']);
             // A reservation already in an apartment deactivated later (e.g. a
             // past one) can still be edited; moving into an inactive one can't.
@@ -53,6 +53,6 @@ class UpdateReservation
             $this->syncPayments($reservation, $data['payments'], $by);
 
             return $reservation->refresh();
-        }));
+        });
     }
 }

@@ -29,14 +29,14 @@ Las reglas de negocio completas y las guías de arquitectura están en [CLAUDE.m
 
 ## Stack
 
-Laravel + Livewire (starter kit oficial, Flux, Tailwind), PostgreSQL, Pest. Se despliega en Laravel Cloud.
+Laravel + Livewire (starter kit oficial, Flux, Tailwind), MySQL 8.4, Pest. Se despliega en Laravel Cloud.
 
 ## Desarrollo local
 
-Requisitos: PHP 8.4 (con `pdo_pgsql`), Composer, Node 22 y Docker.
+Requisitos: PHP 8.4 (con `pdo_mysql`), Composer, Node 22 y Docker.
 
 ```bash
-# 1. Base de datos (Postgres 18, con las bases aridan y aridan_testing)
+# 1. Base de datos (MySQL 8.4, con las bases aridan y aridan_testing)
 docker compose up -d
 
 # 2. Dependencias y configuración
@@ -73,3 +73,29 @@ php artisan test
 # Estilo de código, antes de cada commit
 vendor/bin/pint
 ```
+
+## Paso de Postgres a MySQL (una sola vez)
+
+Hasta diciembre de 2026 la base de producción era Serverless Postgres. Pasa a MySQL, a la base `aridan` del cluster `personal`. El comando `php artisan data:copy-from-postgres` copia todas las tablas con los mismos ids (empleados con sus contraseñas, departamentos, clientes, reservas, pagos, extras y feriados) y después compara las dos bases fila por fila. Solo lee de Postgres y solo escribe en una base MySQL vacía. Las sesiones no se copian: los empleados vuelven a iniciar sesión.
+
+1. **Backup de Postgres** desde Laravel Cloud, por las dudas.
+2. **Crear la base** `aridan` en el cluster MySQL `personal` (misma región que la app), sin conectarla todavía al entorno.
+3. **Habilitar el endpoint público** de los dos clusters (el Postgres `aridan` y el MySQL `personal`) y copiar sus URLs de conexión.
+4. **Frenar las cargas:** `php artisan down` en el entorno de producción (desde los comandos de Laravel Cloud), así nadie carga reservas durante la copia.
+5. **Desde tu máquina, en esta rama**, con las dos URLs como variables de entorno (pisan al `.env`, no hace falta tocarlo):
+
+   ```bash
+   export DB_CONNECTION=mysql
+   export DB_URL="mysql://USUARIO:CLAVE@HOST:3306/aridan"
+   export LEGACY_DB_URL="postgresql://USUARIO:CLAVE@HOST/BASE?sslmode=require"
+
+   php artisan db:show                    # confirmá que apunta a la MySQL nueva
+   php artisan migrate --force            # crea las tablas, sin --seed
+   php artisan data:copy-from-postgres    # muestra el plan y pide confirmación
+   ```
+
+   Si termina con "Las dos bases tienen exactamente los mismos datos", la copia está bien. Para volver a comparar en cualquier momento: `php artisan data:copy-from-postgres --verify-only`.
+6. **Mergear esta rama a `main`** y, en el entorno de producción, reemplazar la base Postgres por la MySQL `aridan`. Revisá que el deploy command no corra `db:seed`, porque los departamentos ya están copiados.
+7. **Deployar, probar** (login, calendario, una reserva de prueba) y `php artisan up`.
+8. **Deshabilitar los endpoints públicos.** El cluster Postgres queda sin conectar una o dos semanas, por si hay que volver atrás, y después se borra.
+

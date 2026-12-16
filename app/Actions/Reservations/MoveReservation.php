@@ -26,12 +26,12 @@ class MoveReservation
             throw ValidationException::withMessages(['reservation' => __('reservations.errors.same_apartment')]);
         }
 
-        return $this->guardingOverlap(fn () => DB::transaction(function () use ($reservation, $apartmentId) {
+        return DB::transaction(function () use ($reservation, $apartmentId) {
             $this->ensureApartmentCanTake($apartmentId, $reservation->stay(), $reservation->id);
 
             $reservation->update(['apartment_id' => $apartmentId]);
 
             return $reservation->refresh();
-        }));
+        });
     }
 }

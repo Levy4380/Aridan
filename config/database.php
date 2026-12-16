@@ -59,6 +59,11 @@ return [
             'prefix_indexes' => true,
             'strict' => true,
             'engine' => null,
+            // Like Postgres' default: after lockForUpdate, the next reads see
+            // what other transactions committed while we waited for the lock.
+            // With MySQL's default (REPEATABLE READ) they could read an older
+            // snapshot and miss an overlapping reservation.
+            'isolation_level' => 'READ COMMITTED',
             'options' => extension_loaded('pdo_mysql') ? array_filter([
                 Mysql::ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
             ]) : [],
@@ -97,6 +102,23 @@ return [
             'prefix_indexes' => true,
             'search_path' => 'public',
             'sslmode' => env('DB_SSLMODE', 'prefer'),
+        ],
+
+        // The old Postgres database, read only by `php artisan data:copy-from-postgres`
+        // while moving to MySQL. Set LEGACY_DB_URL only for that copy.
+        'legacy_pgsql' => [
+            'driver' => 'pgsql',
+            'url' => env('LEGACY_DB_URL'),
+            'host' => env('LEGACY_DB_HOST', '127.0.0.1'),
+            'port' => env('LEGACY_DB_PORT', '5432'),
+            'database' => env('LEGACY_DB_DATABASE', 'aridan'),
+            'username' => env('LEGACY_DB_USERNAME', 'aridan'),
+            'password' => env('LEGACY_DB_PASSWORD', ''),
+            'charset' => 'utf8',
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'search_path' => 'public',
+            'sslmode' => env('LEGACY_DB_SSLMODE', 'prefer'),
         ],
 
         'sqlsrv' => [

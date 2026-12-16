@@ -45,7 +45,7 @@ class Index extends Component
                     // Every word of the search has to be in the name.
                     $query->where(function (Builder $query) use ($term) {
                         foreach (preg_split('/\s+/', mb_strtolower($term)) as $word) {
-                            $query->whereRaw("lower(first_name || ' ' || last_name) like ?", ['%'.$word.'%']);
+                            $query->whereRaw("lower(concat(first_name, ' ', last_name)) like ?", ['%'.$word.'%']);
                         }
                     });
 

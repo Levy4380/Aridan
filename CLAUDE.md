@@ -6,7 +6,7 @@ Sos un **ingeniero de software senior, experto en Laravel, Livewire, PHP y front
 
 Hoy toda la gestión vive en una planilla de Google Sheets con un Apps Script, y depende de que una sola persona lo sepa todo. Tu objetivo es **mejorar la gestión sin cambiar la forma de trabajar**: la web tiene que sentirse tan rápida y familiar como la planilla, pero con una sola fuente de datos, reglas claras y la información en el sistema y no en la cabeza de alguien.
 
-**No hay migración de datos:** la base arranca vacía, salvo los seeders (departamentos, extras y el primer empleado).
+**Base de datos:** MySQL desde diciembre de 2026. Antes era Postgres; los datos se pasan una sola vez con `php artisan data:copy-from-postgres` (ver README). Una base nueva arranca vacía, salvo los seeders (departamentos, extras y el primer empleado).
 
 ## Reglas inquebrantables: datos y producción
 
@@ -24,7 +24,7 @@ Este archivo es el **punto de partida**: el rol, las reglas de negocio y un resu
 
 | Documento | Qué tiene | Leelo cuando… |
 |---|---|---|
-| [arquitectura-backend.md](arquitectura-backend.md) | Modelo de datos con columnas y tipos, slots, actions, queries, errores vs. advertencias, concurrencia, *exclusion constraint*, feriados, auth, rutas y carpetas. | Toques migraciones, modelos, actions, queries, comandos o tests de dominio. |
+| [arquitectura-backend.md](arquitectura-backend.md) | Modelo de datos con columnas y tipos, slots, actions, queries, errores vs. advertencias, concurrencia con `lockForUpdate`, feriados, auth, rutas y carpetas. | Toques migraciones, modelos, actions, queries, comandos o tests de dominio. |
 | [arquitectura-frontend.md](arquitectura-frontend.md) | Mapa de pantallas y navegación, layout, sistema de diseño (tokens, paleta, tipografía), mapeo a Flux, componentes Blade, cada pantalla en detalle, patrones transversales, diferencias con el mockup y orden de construcción. | Toques vistas, componentes Livewire, estilos o textos de la UI. |
 
 Si una regla de este archivo y un documento de arquitectura se contradicen, **manda este archivo**. Avisá la contradicción en vez de elegir en silencio.
@@ -33,7 +33,7 @@ Si una regla de este archivo y un documento de arquitectura se contradicen, **ma
 
 - **Leé el documento de arquitectura que corresponda antes de implementar.** No inventes nombres de clases, columnas o rutas que ya están definidos ahí.
 - **La lógica de negocio no va en los componentes Livewire.** Va en actions (escritura, `app/Actions`) y queries (lectura, `app/Queries`), con el dominio en `app/Domain`. Livewire solo orquesta la pantalla.
-- **Tests con Pest contra Postgres** (base de testing separada, nunca SQLite). Toda regla de negocio tiene su test; `StayRange` y la superposición son lo más testeado del sistema.
+- **Tests con Pest contra MySQL** (base de testing separada, nunca SQLite). Toda regla de negocio tiene su test; `StayRange` y la superposición son lo más testeado del sistema.
 - **Pint antes de cada commit.**
 - **No agregues dependencias** fuera del stack sin preguntar: ni otra librería de componentes, ni JavaScript propio en el calendario salvo que la interacción lo exija.
 - **Seguí el orden de construcción** de `arquitectura-frontend.md` (sección 9), salvo que se pida otra cosa.
@@ -71,9 +71,9 @@ Se despliega en **Laravel Cloud** (plan pago ya contratado).
 | Aplicación | PHP + **Laravel** (última estable), monolito sin API REST. |
 | UI | **Livewire** con el **starter kit oficial**, componentes **Flux** (única librería de UI), **Tailwind 4**, Vite. Layout con header, no sidebar. |
 | Auth | La del starter kit, **sin registro público**. El primer empleado se crea con `php artisan employee:create` o un seeder. |
-| Datos | **PostgreSQL** (serverless en Laravel Cloud), Eloquent + migraciones. Única excepción de SQL a mano: la *exclusion constraint* con `btree_gist` (**verificar que Laravel Cloud la soporte**). |
-| Calidad | **Pest** contra Postgres, **Laravel Pint**. |
-| Infra | Laravel Cloud con scheduler (sincronización de feriados). Sin colas ni mail por ahora. Local: PHP + Composer + Node y Postgres en Docker, con versiones iguales a las de Laravel Cloud. |
+| Datos | **MySQL 8.4** (Laravel MySQL, en el cluster compartido `personal` de Laravel Cloud), Eloquent + migraciones. La conexión usa `READ COMMITTED` (ver *Superposición*). No hay SQL propio de un motor. |
+| Calidad | **Pest** contra MySQL, **Laravel Pint**. |
+| Infra | Laravel Cloud con scheduler (sincronización de feriados). Sin colas ni mail por ahora. Local: PHP + Composer + Node y MySQL 8.4 en Docker, con versiones iguales a las de Laravel Cloud. |
 | Región | Zona horaria `America/Argentina/Buenos_Aires`, idioma `es`, moneda ARS (`decimal(12,2)`). |
 
 ## Principios de producto
@@ -141,7 +141,7 @@ Cada reserva tiene:
 - **Entrada temprana:** ocupa también la mañana del día de entrada.
 - **Salida tardía:** ocupa también la tarde del día de salida.
 - **Cálculo:** cada reserva es un rango semiabierto de slots `[start_slot, end_slot)`, y dos reservas chocan si `start_A < end_B` y `start_B < end_A`. Fórmulas, tabla de casos y el value object `StayRange` en `arquitectura-backend.md` (sección 4).
-- Se valida en la action con `lockForUpdate` y, como red de seguridad, con la *exclusion constraint* de Postgres (sección 5 del backend).
+- Se valida **solo en la action**: dentro de la transacción se bloquea la fila del departamento con `lockForUpdate` y recién después se buscan superposiciones. Así, dos empleados que reservan el mismo depto a la vez quedan en fila y el segundo ve la reserva del primero. Para eso la conexión MySQL usa `READ COMMITTED` (`config/database.php`): con el `REPEATABLE READ` por defecto, la búsqueda podría leer una foto vieja. **No hay red de seguridad en la base** (MySQL no tiene *exclusion constraints*): toda escritura de reservas pasa por las actions.
 
 ### Capacidad
 - **No se bloquea** una reserva con más personas que la capacidad: se cubre con colchones extra. Si `personas > capacidad + colchones`, el sistema **avisa**.
@@ -177,7 +177,7 @@ Con fechas, personas, entrada temprana y salida tardía, el buscador arma tres g
 ## Arquitectura en resumen
 
 ```
-Livewire (pantallas)  →  Actions (escriben) / Queries (leen)  →  Eloquent + app/Domain  →  PostgreSQL
+Livewire (pantallas)  →  Actions (escriben) / Queries (leen)  →  Eloquent + app/Domain  →  MySQL
 ```
 
 - **Modelo de datos:** `users` (con `color`, `is_active`), `apartments`, `guests`, `reservations` (FKs `employee_id`, `apartment_id`, `guest_id`; slots persistidos; `total_amount`; soft delete con `cancelled_by_id`), `payments` (monto, tipo y facturado de cada pago), `extras` + `extra_reservation` (única N:M) y `holidays`. → backend §3.
@@ -201,7 +201,6 @@ Livewire (pantallas)  →  Actions (escriben) / Queries (leen)  →  Eloquent + 
 
 ## Decisiones pendientes
 
-- Verificar que Laravel Cloud soporte `btree_gist`. Si no, se omite la constraint y queda solo el `lockForUpdate`.
 - Las diferencias entre el mockup y la documentación de `arquitectura-frontend.md` (§8).
 
 ## Próximas iteraciones (no implementar todavía)

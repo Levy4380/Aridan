@@ -45,20 +45,9 @@ return new class extends Migration
         DB::statement('ALTER TABLE reservations ADD CONSTRAINT reservations_valid_dates CHECK (check_out_date > check_in_date)');
         DB::statement('ALTER TABLE reservations ADD CONSTRAINT reservations_valid_slots CHECK (end_slot > start_slot)');
 
-        // Safety net in the database: two active (not cancelled) reservations of
-        // the same apartment can never share a half-day. The main validation
-        // lives in the actions; this only catches what slips past them.
-        // int4range is half-open [start, end), same as the slots.
-        DB::statement('CREATE EXTENSION IF NOT EXISTS btree_gist');
-        DB::statement(<<<'SQL'
-            ALTER TABLE reservations
-              ADD CONSTRAINT reservations_no_overlap
-              EXCLUDE USING gist (
-                apartment_id WITH =,
-                int4range(start_slot, end_slot) WITH &&
-              )
-              WHERE (deleted_at IS NULL)
-        SQL);
+        // Overlaps are prevented in the actions, which lock the apartment row
+        // (lockForUpdate) before checking. MySQL has no exclusion constraints,
+        // so there is no second check in the database.
     }
 
     public function down(): void

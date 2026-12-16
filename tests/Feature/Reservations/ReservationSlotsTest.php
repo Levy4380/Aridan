@@ -3,11 +3,11 @@
 use App\Domain\StayRange;
 use App\Models\Apartment;
 use App\Models\Reservation;
-use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 
 /*
- * The exclusion constraint is the database safety net: even if code skipped
- * the validation, two active reservations can't share a half-day.
+ * How the slots are stored. Overlaps are rejected by the actions (see
+ * CreateReservationTest and friends); the database has no overlap constraint.
  */
 
 beforeEach(function () {
@@ -29,11 +29,6 @@ test('the model derives the slots from dates and flags', function () {
     expect($reservation->fresh()->end_slot)->toBe($stay->endSlot + 1);
 });
 
-test('the database rejects two overlapping reservations in the same apartment', function () {
-    Reservation::factory()->for($this->apartment)->between('2026-11-10', '2026-11-14')->create();
-
-    Reservation::factory()->for($this->apartment)->between('2026-11-12', '2026-11-16')->create();
-})->throws(QueryException::class, 'reservations_no_overlap');
 
 test('a morning checkout and an afternoon check-in coexist', function () {
     Reservation::factory()->for($this->apartment)->between('2026-11-10', '2026-11-12')->create();
@@ -42,11 +37,6 @@ test('a morning checkout and an afternoon check-in coexist', function () {
     expect($this->apartment->reservations()->count())->toBe(2);
 });
 
-test('an early check-in on a checkout morning is rejected', function () {
-    Reservation::factory()->for($this->apartment)->between('2026-11-10', '2026-11-12')->create();
-
-    Reservation::factory()->for($this->apartment)->between('2026-11-12', '2026-11-14')->create(['early_check_in' => true]);
-})->throws(QueryException::class, 'reservations_no_overlap');
 
 test('different apartments never collide', function () {
     Reservation::factory()->for($this->apartment)->between('2026-11-10', '2026-11-14')->create();
@@ -63,4 +53,10 @@ test('a cancelled reservation no longer occupies the apartment', function () {
 
     expect(Reservation::count())->toBe(1)
         ->and(Reservation::withTrashed()->count())->toBe(2);
+});
+
+test('the connection reads committed data, so the overlap check after lockForUpdate sees the latest reservations', function () {
+    $level = DB::selectOne('select @@transaction_isolation as level')->level;
+
+    expect($level)->toBe('READ-COMMITTED');
 });
