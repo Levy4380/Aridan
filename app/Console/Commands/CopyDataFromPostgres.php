@@ -6,6 +6,7 @@ use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Database\Connection;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\LazyCollection;
 
@@ -141,6 +142,7 @@ class CopyDataFromPostgres extends Command
 
     /**
      * @param  list<string>  $columns
+     * @return LazyCollection<int, object>
      */
     private function orderedRows(Connection $connection, string $table, array $columns): LazyCollection
     {
@@ -176,7 +178,9 @@ class CopyDataFromPostgres extends Command
      */
     private function missingMigrations(Connection $source, Connection $target): array
     {
+        /** @var Collection<int, string> $from */
         $from = $source->table('migrations')->pluck('migration');
+        /** @var Collection<int, string> $to */
         $to = $target->table('migrations')->pluck('migration');
 
         return $from->diff($to)->merge($to->diff($from))->values()->all();

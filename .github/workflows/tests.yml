@@ -57,5 +57,15 @@ jobs:
       - name: Setup Application
         run: composer setup
 
-      - name: Run CI Checks
-        run: composer ci:check
+      # Separate steps, so the tests run (and report) even when lint or
+      # static analysis fail.
+      - name: Lint (Pint)
+        run: composer lint:check
+
+      - name: Static analysis (PHPStan)
+        if: ${{ !cancelled() }}
+        run: composer types:check
+
+      - name: Tests (Pest, MySQL)
+        if: ${{ !cancelled() }}
+        run: php artisan test
