@@ -13,7 +13,6 @@ use App\Models\Reservation;
 use App\Models\User;
 use App\Support\Format;
 use Closure;
-use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -188,27 +187,5 @@ trait ValidatesReservations
         }
 
         return $apartment;
-    }
-
-    /**
-     * Runs the write and turns the database exclusion constraint (an overlap
-     * the check missed) into the same overlap error.
-     *
-     * @template T
-     *
-     * @param  Closure(): T  $write
-     * @return T
-     */
-    protected function guardingOverlap(Closure $write): mixed
-    {
-        try {
-            return $write();
-        } catch (QueryException $e) {
-            if ($e->getCode() === '23P01') {
-                throw ValidationException::withMessages(['reservation' => __('reservations.errors.overlap_generic')]);
-            }
-
-            throw $e;
-        }
     }
 }

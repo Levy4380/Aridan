@@ -526,7 +526,7 @@ Lo usan el drawer Nueva reserva y el panel Editar. **Implementado como trait** (
 
 ### Refresco entre componentes
 - Cada escritura dispara un evento: `reservation-changed`, `guest-changed`, `apartment-changed`, `employee-changed`. Las pantallas y los drawers abiertos que muestran esos datos lo escuchan (`#[On(...)]`) y recalculan. Así, guardar en un drawer actualiza la pantalla de fondo.
-- No hay tiempo real entre empleados en esta iteración: lo que cargó otro se ve al recargar o al navegar. La superposición igual está protegida por la action y la *exclusion constraint*.
+- No hay tiempo real entre empleados en esta iteración: lo que cargó otro se ve al recargar o al navegar. La superposición igual está protegida por la action, que bloquea el departamento con `lockForUpdate`.
 
 ### Formatos (helpers en `App\Support\Format`)
 

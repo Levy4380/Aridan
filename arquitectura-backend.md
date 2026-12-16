@@ -21,12 +21,12 @@ Actions (app/Actions)                  Queries (app/Queries)
 Eloquent models + domain (app/Models, app/Domain)
    │
    ▼
-PostgreSQL (serverless en Laravel Cloud)
+MySQL 8.4 (Laravel MySQL en Laravel Cloud)
 ```
 
 - **Monolito Laravel + Livewire.** No hay API REST: los componentes Livewire llaman directamente a las actions y queries.
 - **La lógica de negocio no vive en los componentes Livewire.** Vive en **actions**, que escriben, y en **queries**, que leen. Los componentes solo orquestan la pantalla. Así las reglas se testean sin UI, y si mañana hace falta una API o una app, se reutilizan.
-- **Base: PostgreSQL.** Todo pasa por Eloquent y migraciones. La única pieza específica de Postgres es la *exclusion constraint* de la sección 5. Los tests corren contra Postgres.
+- **Base: MySQL.** Todo pasa por Eloquent y migraciones, sin SQL propio de un motor. La conexión usa `READ COMMITTED` (sección 5, *Concurrencia*). Los tests corren contra MySQL. Hasta diciembre de 2026 la base fue Postgres; los datos se pasaron con `php artisan data:copy-from-postgres`.
 
 ## 2. Convenciones
 
@@ -36,7 +36,7 @@ PostgreSQL (serverless en Laravel Cloud)
 - **Empleados = `User`:** el starter kit trae el modelo `User` y la tabla `users`. Se mantienen, para no pelear con la autenticación. La clave foránea en `reservations` se llama `employee_id` (apunta a `users.id`), y la relación es `Reservation::employee()`.
 - **Zona horaria:** `America/Argentina/Buenos_Aires`. Las fechas de reserva son `date`, sin hora.
 - **Moneda:** pesos argentinos, con `decimal(12,2)`. No hay multimoneda.
-- **Tests:** Pest, contra una base Postgres de testing. No se usa SQLite, porque no tiene la *exclusion constraint*.
+- **Tests:** Pest, contra una base MySQL de testing (`aridan_testing`). No se usa SQLite, para probar contra el mismo motor que producción.
 
 ## 3. Modelo de datos
 
@@ -222,24 +222,11 @@ Dos empleados podrían cargar a la vez reservas que se pisan. Para evitarlo, `Cr
 3. Chequean la superposición contra la base.
 4. Insertan o actualizan.
 
-**Red de seguridad en la base:** además del chequeo en código, una migración crea esta *exclusion constraint*:
+**Por qué alcanza:** el bloqueo pone en fila a quienes reservan el **mismo** departamento. El segundo espera a que el primero confirme y recién entonces busca superposiciones, así que ve la reserva nueva.
 
-```sql
-CREATE EXTENSION IF NOT EXISTS btree_gist;
-
-ALTER TABLE reservations
-  ADD CONSTRAINT reservations_no_overlap
-  EXCLUDE USING gist (
-    apartment_id WITH =,
-    int4range(start_slot, end_slot) WITH &&
-  )
-  WHERE (deleted_at IS NULL);
-```
-
-- `int4range(start, end)` es semiabierto `[start, end)`, igual que los slots. Por eso un checkout a la mañana y un check-in a la tarde no chocan.
-- El `WHERE deleted_at IS NULL` deja afuera a las reservas canceladas.
-- Si algo esquivara la validación del código, la base rechaza el insert. La action convierte ese error (SQLSTATE `23P01`) en el mismo mensaje de "superposición".
-- **Hay que verificar** que la Postgres de Laravel Cloud permita `btree_gist`. Si no la permite, se omite la constraint y queda solo el chequeo con `lockForUpdate`, que alcanza por sí solo.
+- Para eso la conexión MySQL usa **`READ COMMITTED`** (`config/database.php`, `isolation_level`). Con el `REPEATABLE READ` que trae MySQL por defecto, el paso 3 podría leer una foto tomada antes de que el otro confirmara y no ver su reserva. Un test verifica el nivel de aislamiento.
+- **No hay red de seguridad en la base:** MySQL no tiene *exclusion constraints* (hasta diciembre de 2026, con Postgres, había una con `btree_gist`). Por eso **toda escritura de reservas pasa por las actions**: nada de crear o mover reservas directo con Eloquent fuera de ellas, salvo en seeders y tests.
+- Lo mismo vale para `DeactivateApartment`, `DeleteApartment` y `DeleteGuest`, que bloquean la fila antes de contar reservas.
 
 ## 6. Queries (lectura)
 
@@ -341,5 +328,5 @@ tests/
 1. ~~Cancelación~~ **Resuelto:** soft delete con `cancelled_by_id`. La reserva queda para control y no ocupa el departamento.
 2. ~~Documento del cliente~~ **Resuelto:** opcional y único.
 3. ~~Búsqueda de clientes~~ **Resuelto:** se busca un cliente existente por documento o teléfono, o se carga uno nuevo. `phone` es obligatorio y único.
-4. ~~Motor de base de datos~~ **Resuelto:** PostgreSQL. Falta verificar que se pueda usar `btree_gist` en Laravel Cloud.
+4. ~~Motor de base de datos~~ **Resuelto:** MySQL 8.4, en un cluster compartido con otros proyectos para bajar costos (antes, PostgreSQL). La superposición se controla solo con `lockForUpdate`: con a lo sumo un par de empleados cargando a la vez, alcanza.
 5. **Historial de cambios** (próxima iteración): se puede implementar con un observer sobre `Reservation` que escriba en `reservation_history`, con quién, cuándo y el diff en JSON. El diseño actual no lo impide.

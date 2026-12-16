@@ -53,22 +53,18 @@ return new class extends Migration
         });
 
         // Back to one amount per reservation: the sum, with the first method.
-        DB::statement(<<<'SQL'
-            UPDATE reservations r SET
-                amount = p.amount,
-                payment_method = p.method,
-                invoiced_at = p.invoiced_at,
-                invoiced_by_id = p.invoiced_by_id
-            FROM (
-                SELECT reservation_id,
-                    SUM(amount) AS amount,
-                    (ARRAY_AGG(method ORDER BY id))[1] AS method,
-                    CASE WHEN BOOL_AND(invoiced_at IS NOT NULL) THEN MAX(invoiced_at) END AS invoiced_at,
-                    CASE WHEN BOOL_AND(invoiced_at IS NOT NULL) THEN MAX(invoiced_by_id) END AS invoiced_by_id
-                FROM payments GROUP BY reservation_id
-            ) p
-            WHERE p.reservation_id = r.id
-            SQL);
+        // Done in PHP so it runs the same on any database.
+        DB::table('payments')->orderBy('id')->get()->groupBy('reservation_id')
+            ->each(function ($payments, $reservationId) {
+                $allInvoiced = $payments->every(fn ($payment) => $payment->invoiced_at !== null);
+
+                DB::table('reservations')->where('id', $reservationId)->update([
+                    'amount' => $payments->sum('amount'),
+                    'payment_method' => $payments->first()->method,
+                    'invoiced_at' => $allInvoiced ? $payments->max('invoiced_at') : null,
+                    'invoiced_by_id' => $allInvoiced ? $payments->max('invoiced_by_id') : null,
+                ]);
+            });
 
         Schema::table('reservations', function (Blueprint $table) {
             $table->dropColumn('total_amount');

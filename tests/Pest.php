@@ -8,7 +8,7 @@ use Tests\TestCase;
 | Test Case
 |--------------------------------------------------------------------------
 |
-| Feature tests run against the separate Postgres testing database
+| Feature tests run against the separate MySQL testing database
 | (see phpunit.xml) and are wrapped in a transaction per test.
 |
 */

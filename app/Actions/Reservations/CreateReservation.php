@@ -32,7 +32,7 @@ class CreateReservation
         $data = $this->validateReservation($input);
         $by ??= auth()->user();
 
-        return $this->guardingOverlap(fn () => DB::transaction(function () use ($data, $by) {
+        return DB::transaction(function () use ($data, $by) {
             $stay = StayRange::make($data['check_in_date'], $data['check_out_date'], $data['early_check_in'], $data['late_check_out']);
             $this->ensureApartmentCanTake($data['apartment_id'], $stay);
 
@@ -49,6 +49,6 @@ class CreateReservation
             $this->syncPayments($reservation, $data['payments'], $by);
 
             return $reservation;
-        }));
+        });
     }
 }
