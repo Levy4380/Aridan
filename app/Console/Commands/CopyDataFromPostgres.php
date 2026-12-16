@@ -9,6 +9,7 @@ use Illuminate\Database\Connection;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\LazyCollection;
+use stdClass;
 
 use function Laravel\Prompts\confirm;
 
@@ -142,7 +143,7 @@ class CopyDataFromPostgres extends Command
 
     /**
      * @param  list<string>  $columns
-     * @return LazyCollection<int, object>
+     * @return LazyCollection<int, stdClass>
      */
     private function orderedRows(Connection $connection, string $table, array $columns): LazyCollection
     {
@@ -183,7 +184,7 @@ class CopyDataFromPostgres extends Command
         /** @var Collection<int, string> $to */
         $to = $target->table('migrations')->pluck('migration');
 
-        return $from->diff($to)->merge($to->diff($from))->values()->all();
+        return array_values($from->diff($to)->merge($to->diff($from))->all());
     }
 
     private function describe(Connection $connection): string

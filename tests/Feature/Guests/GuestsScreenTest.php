@@ -42,7 +42,7 @@ test('the search finds guests by name, phone or document however they are typed'
     expect($names)->toBe($expected);
 })->with([
     'part of the name' => ['elena', ['Elena Romero']],
-    'first and last name' => ['raul silva', []], // accents are kept as typed
+    'first and last name without accent' => ['raul silva', ['Raúl Silva']], // MySQL compares ignoring accents
     'full name with accent' => ['raúl silva', ['Raúl Silva']],
     'part of a phone' => ['555-0142', ['Elena Romero', 'Raúl Silva']],
     'phone written differently' => ['+54 9 11 5555-0142', ['Elena Romero']],
