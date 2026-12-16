@@ -29,14 +29,12 @@ test('the model derives the slots from dates and flags', function () {
     expect($reservation->fresh()->end_slot)->toBe($stay->endSlot + 1);
 });
 
-
 test('a morning checkout and an afternoon check-in coexist', function () {
     Reservation::factory()->for($this->apartment)->between('2026-11-10', '2026-11-12')->create();
     Reservation::factory()->for($this->apartment)->between('2026-11-12', '2026-11-14')->create();
 
     expect($this->apartment->reservations()->count())->toBe(2);
 });
-
 
 test('different apartments never collide', function () {
     Reservation::factory()->for($this->apartment)->between('2026-11-10', '2026-11-14')->create();
